@@ -46,8 +46,10 @@ export default function PublicPagoMovilClient() {
   const [payloadFormat, setPayloadFormat] = useState<PagoMovilPayloadFormat>("emvco_s7b");
   const [customQrPayload, setCustomQrPayload] = useState("");
 
-  // Logo upload
+  // Logo & Official Bank QR upload
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
+  const [officialQrImageDataUrl, setOfficialQrImageDataUrl] = useState<string | null>(null);
+  const [officialQrNotice, setOfficialQrNotice] = useState<string>("");
 
   // Visual Customization
   const [headerTitle, setHeaderTitle] = useState("PAGO MÓVIL");
@@ -59,6 +61,7 @@ export default function PublicPagoMovilClient() {
   const singleQrCanvasRef = useRef<HTMLCanvasElement>(null);
   const acrylicCanvasRef = useRef<HTMLCanvasElement>(null);
   const logoImgRef = useRef<HTMLImageElement>(null);
+  const officialQrImgRef = useRef<HTMLImageElement>(null);
 
   // Selected Bank Object
   const selectedBank = useMemo(() => {
@@ -122,6 +125,44 @@ export default function PublicPagoMovilClient() {
       setLogoDataUrl(event.target?.result as string);
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleOfficialQrUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      const dataUrl = event.target?.result as string;
+      // Intentar decodificar el QR bancario con BarcodeDetector nativo (Chrome/Android/Edge)
+      try {
+        if (typeof window !== "undefined" && "BarcodeDetector" in window) {
+          const img = new Image();
+          img.src = dataUrl;
+          await new Promise<void>((resolve, reject) => {
+            img.onload = () => resolve();
+            img.onerror = () => reject(new Error("Image load failed"));
+          });
+          const Detector = (window as any).BarcodeDetector;
+          const detector = new Detector({ formats: ["qr_code"] });
+          const barcodes = await detector.detect(img);
+          if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+            setCustomQrPayload(barcodes[0].rawValue);
+            setOfficialQrImageDataUrl(null);
+            setOfficialQrNotice("✓ QR oficial del banco extraído en vector HD.");
+            return;
+          }
+        }
+      } catch {
+        // Fallback: usar la imagen oficial cargada directamente dentro del cartel
+      }
+
+      setCustomQrPayload("");
+      setOfficialQrImageDataUrl(dataUrl);
+      setOfficialQrNotice("✓ Imagen QR oficial cargada en el cartel (recórtala cuadrada si es captura completa).");
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
   };
 
   // Render the FULL ACRYLIC STAND to high-resolution Canvas (300 DPI, 1200x1800 px)
@@ -234,9 +275,24 @@ export default function PublicPagoMovilClient() {
     ctx.fill();
     ctx.stroke();
 
-    // Draw QR image onto box
-    if (singleQrCanvasRef.current) {
-      const qrPadding = 36;
+    // Draw QR image onto box (use uploaded official bank QR image if present, otherwise generated canvas)
+    const qrPadding = 36;
+    if (officialQrImageDataUrl && officialQrImgRef.current) {
+      const img = officialQrImgRef.current;
+      const maxDim = qrBoxSize - qrPadding * 2;
+      const iw = img.naturalWidth || maxDim;
+      const ih = img.naturalHeight || maxDim;
+      const ratio = Math.min(maxDim / iw, maxDim / ih);
+      const dw = iw * ratio;
+      const dh = ih * ratio;
+      ctx.drawImage(
+        img,
+        qrBoxX + (qrBoxSize - dw) / 2,
+        qrBoxY + (qrBoxSize - dh) / 2,
+        dw,
+        dh
+      );
+    } else if (singleQrCanvasRef.current) {
       ctx.drawImage(
         singleQrCanvasRef.current,
         qrBoxX + qrPadding,
@@ -341,10 +397,11 @@ export default function PublicPagoMovilClient() {
 
   return (
     <div className="w-full space-y-10">
-      {/* Hidden canvases and loaded image */}
+      {/* Hidden canvases and loaded images */}
       <canvas ref={singleQrCanvasRef} className="hidden" />
       <canvas ref={acrylicCanvasRef} className="hidden" />
       {logoDataUrl && <img ref={logoImgRef} src={logoDataUrl} alt="Logo" className="hidden" />}
+      {officialQrImageDataUrl && <img ref={officialQrImgRef} src={officialQrImageDataUrl} alt="QR Oficial Banco" className="hidden" />}
 
       {/* Header Banner */}
       <div className="text-center max-w-3xl mx-auto">
@@ -356,7 +413,8 @@ export default function PublicPagoMovilClient() {
           Creador de Carteles QR para <span className="text-yellow-400">Pago Móvil</span>
         </h1>
         <p className="text-slate-300 text-base sm:text-lg font-medium leading-relaxed">
-          Diseña gratis tu cartel de mostrador en tamaño acrílico (10x15cm) con código QR oficial bajo la red **Suiche 7B**. Descarga en ultra alta resolución (300 DPI) listo para imprimir.
+          Diseña gratis tu cartel de mostrador en tamaño acrílico (10x15cm) con código QR estandarizado bajo la red{" "}
+          <strong className="text-white">Suiche 7B</strong>. Descarga en ultra alta resolución (300 DPI) listo para imprimir.
         </p>
       </div>
 
@@ -491,19 +549,45 @@ export default function PublicPagoMovilClient() {
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                    ¿Ya tienes el QR generado desde tu app bancaria? (Opcional)
+                <div className="space-y-2">
+                  <label className="block text-[11px] font-bold text-slate-300">
+                    ¿Ya tienes el QR de tu banco (Mercantil Tpago, BDV, Banesco)? Súbelo o pega su texto:
                   </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="cursor-pointer bg-[#0f172a] hover:bg-slate-800 border border-emerald-500/40 px-3 py-2 rounded-xl flex items-center gap-2 text-xs font-bold text-emerald-300 transition">
+                      <Upload className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>{officialQrImageDataUrl ? "Cambiar Imagen QR del Banco" : "Subir Captura/Imagen QR del Banco"}</span>
+                      <input type="file" accept="image/*" className="hidden" onChange={handleOfficialQrUpload} />
+                    </label>
+                    {(officialQrImageDataUrl || customQrPayload) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOfficialQrImageDataUrl(null);
+                          setCustomQrPayload("");
+                          setOfficialQrNotice("");
+                        }}
+                        className="text-xs text-rose-400 hover:text-rose-300 font-bold cursor-pointer"
+                      >
+                        Quitar QR del banco
+                      </button>
+                    )}
+                  </div>
+                  {officialQrNotice && (
+                    <p className="text-[11px] font-mono text-emerald-400">{officialQrNotice}</p>
+                  )}
                   <input
                     type="text"
                     value={customQrPayload}
-                    onChange={(e) => setCustomQrPayload(e.target.value)}
-                    placeholder="Pega aquí la cadena oficial de tu banco (BDV, Banesco, Mercantil) para usarla en el cartel..."
+                    onChange={(e) => {
+                      setCustomQrPayload(e.target.value);
+                      if (e.target.value.trim()) setOfficialQrImageDataUrl(null);
+                    }}
+                    placeholder="O pega aquí la cadena oficial de tu banco si la tienes en texto..."
                     className="w-full bg-[#0f172a] border border-slate-700 rounded-xl p-2.5 text-xs text-emerald-300 font-mono focus:border-yellow-400 focus:outline-none"
                   />
-                  <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">
-                    Si lo dejas vacío, el QR se genera con el estándar abierto seleccionado. Para cobro directo interbancario garantizado, algunos bancos exigen generar el código cifrado oficial en su app móvil o portal de empresas y pegarlo aquí.
+                  <p className="text-[10px] text-slate-400 leading-relaxed">
+                    Importante: apps como Mercantil Tpago o BDVApp solo escanean QR cifrados/firmados emitidos por el propio banco o comercios afiliados a Suiche 7B. Si quieres escaneo bancario 100% directo en caja, genera tu QR dentro de tu app bancaria y súbelo arriba para armar tu cartel profesional.
                   </p>
                 </div>
               </div>
@@ -671,13 +755,19 @@ export default function PublicPagoMovilClient() {
               </div>
 
               {/* QR Visual */}
-              <div className="p-3 bg-white rounded-2xl border border-slate-300 shadow-md w-48 h-48 flex items-center justify-center mb-2.5">
-                {qrSvg && (
+              <div className="p-3 bg-white rounded-2xl border border-slate-300 shadow-md w-48 h-48 flex items-center justify-center mb-2.5 overflow-hidden">
+                {officialQrImageDataUrl ? (
+                  <img
+                    src={officialQrImageDataUrl}
+                    alt="QR Oficial del Banco"
+                    className="w-full h-full object-contain"
+                  />
+                ) : qrSvg ? (
                   <div
                     className="w-full h-full flex items-center justify-center"
                     dangerouslySetInnerHTML={{ __html: qrSvg }}
                   />
-                )}
+                ) : null}
               </div>
 
               {/* Suiche 7B Chip */}

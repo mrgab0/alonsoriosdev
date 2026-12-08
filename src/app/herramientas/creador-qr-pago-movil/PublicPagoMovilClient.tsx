@@ -23,10 +23,12 @@ import {
 import {
   VENEZUELA_BANKS,
   PagoMovilData,
+  PagoMovilPayloadFormat,
   generatePagoMovilPayload,
   formatVenezuelanPhone,
   formatVenezuelanDoc,
 } from "@/lib/venezuelaBanks";
+import { PagoMovilPhoneField } from "@/components/PagoMovilPhoneField";
 import { generateQRSvg, renderQRToCanvas } from "@/lib/qrcode";
 
 type AcrylicTheme = "clean" | "dark" | "blue" | "emerald";
@@ -34,13 +36,15 @@ type AcrylicTheme = "clean" | "dark" | "blue" | "emerald";
 export default function PublicPagoMovilClient() {
   // Form fields
   const [bankCode, setBankCode] = useState("0102"); // BDV por defecto
-  const [phonePrefix, setPhonePrefix] = useState("0412");
-  const [phoneNumber, setPhoneNumber] = useState("1234567");
+  const [phone, setPhone] = useState("04121234567");
   const [docType, setDocType] = useState<"V" | "E" | "J" | "G">("V");
   const [docNumber, setDocNumber] = useState("12345678");
   const [beneficiaryName, setBeneficiaryName] = useState("Mi Negocio / Comercio");
+  const [city, setCity] = useState("Caracas");
   const [amount, setAmount] = useState("");
   const [concept, setConcept] = useState("");
+  const [payloadFormat, setPayloadFormat] = useState<PagoMovilPayloadFormat>("emvco_s7b");
+  const [customQrPayload, setCustomQrPayload] = useState("");
 
   // Logo upload
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
@@ -61,22 +65,25 @@ export default function PublicPagoMovilClient() {
     return VENEZUELA_BANKS.find((b) => b.code === bankCode) || VENEZUELA_BANKS[0];
   }, [bankCode]);
 
-  // Combined full phone
-  const fullPhone = `${phonePrefix}${phoneNumber.replace(/[^0-9]/g, "")}`;
+  const fullPhone = phone;
 
   // Current Pago Movil Payload string
   const qrPayload = useMemo(() => {
+    if (customQrPayload.trim()) {
+      return customQrPayload.trim();
+    }
     const data: PagoMovilData = {
       bankCode,
       phone: fullPhone,
       docType,
       docNumber,
       beneficiaryName,
+      city,
       amount: amount.trim() || undefined,
       concept: concept.trim() || undefined,
     };
-    return generatePagoMovilPayload(data, "suiche7b_json");
-  }, [bankCode, fullPhone, docType, docNumber, beneficiaryName, amount, concept]);
+    return generatePagoMovilPayload(data, payloadFormat);
+  }, [bankCode, fullPhone, docType, docNumber, beneficiaryName, city, amount, concept, payloadFormat, customQrPayload]);
 
   // Generate SVG QR Code
   const qrSvg = useMemo(() => {
@@ -382,30 +389,12 @@ export default function PublicPagoMovilClient() {
               </div>
 
               {/* Phone Input */}
-              <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">Número de Teléfono Afiliado *</label>
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                  <select
-                    value={phonePrefix}
-                    onChange={(e) => setPhonePrefix(e.target.value)}
-                    className="bg-[#090f1d] border border-slate-700 rounded-xl p-3 text-sm text-white font-bold focus:border-yellow-400 focus:outline-none"
-                  >
-                    <option value="0412">0412 (Digitel)</option>
-                    <option value="0414">0414 (Movistar)</option>
-                    <option value="0424">0424 (Movistar)</option>
-                    <option value="0416">0416 (Movilnet)</option>
-                    <option value="0426">0426 (Movilnet)</option>
-                  </select>
-                  <input
-                    type="text"
-                    maxLength={7}
-                    value={phoneNumber}
-                    onChange={(e) => setPhoneNumber(e.target.value.replace(/[^0-9]/g, ""))}
-                    placeholder="1234567"
-                    className="col-span-2 sm:col-span-3 bg-[#090f1d] border border-slate-700 rounded-xl p-3 text-sm text-white font-mono font-bold focus:border-yellow-400 focus:outline-none"
-                  />
-                </div>
-              </div>
+              <PagoMovilPhoneField
+                value={phone}
+                onChange={setPhone}
+                label="Número de Teléfono Afiliado *"
+                accent="yellow"
+              />
 
               {/* Document ID */}
               <div>
@@ -414,7 +403,7 @@ export default function PublicPagoMovilClient() {
                   <select
                     value={docType}
                     onChange={(e) => setDocType(e.target.value as any)}
-                    className="bg-[#090f1d] border border-slate-700 rounded-xl p-3 text-sm text-white font-bold focus:border-yellow-400 focus:outline-none"
+                    className="bg-[#090f1d] border border-slate-700 rounded-xl p-3 text-sm text-white font-bold focus:border-yellow-400 focus:outline-none min-w-0"
                   >
                     <option value="V">V (Venezolano)</option>
                     <option value="E">E (Extranjero)</option>
@@ -423,37 +412,100 @@ export default function PublicPagoMovilClient() {
                   </select>
                   <input
                     type="text"
+                    inputMode="numeric"
+                    maxLength={12}
                     value={docNumber}
                     onChange={(e) => setDocNumber(e.target.value.replace(/[^0-9]/g, ""))}
                     placeholder="12345678"
-                    className="col-span-3 bg-[#090f1d] border border-slate-700 rounded-xl p-3 text-sm text-white font-mono font-bold focus:border-yellow-400 focus:outline-none"
+                    className="col-span-3 bg-[#090f1d] border border-slate-700 rounded-xl p-3 text-sm text-white font-mono font-bold focus:border-yellow-400 focus:outline-none min-w-0"
                   />
                 </div>
               </div>
 
-              {/* Beneficiary Name */}
-              <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">Nombre del Negocio o Titular *</label>
-                <input
-                  type="text"
-                  value={beneficiaryName}
-                  onChange={(e) => setBeneficiaryName(e.target.value)}
-                  placeholder="Ej. Bodegón El Trigal, C.A. o Juan Pérez"
-                  className="w-full bg-[#090f1d] border border-slate-700 rounded-xl p-3 text-sm text-white font-bold focus:border-yellow-400 focus:outline-none"
-                />
+              {/* Beneficiary Name & City */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-slate-300 mb-1">Nombre del Negocio o Titular *</label>
+                  <input
+                    type="text"
+                    value={beneficiaryName}
+                    onChange={(e) => setBeneficiaryName(e.target.value)}
+                    placeholder="Ej. Bodegón El Trigal, C.A. o Juan Pérez"
+                    className="w-full bg-[#090f1d] border border-slate-700 rounded-xl p-3 text-sm text-white font-bold focus:border-yellow-400 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">Ciudad (EMVCo Tag 60)</label>
+                  <input
+                    type="text"
+                    maxLength={15}
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    placeholder="Caracas"
+                    className="w-full bg-[#090f1d] border border-slate-700 rounded-xl p-3 text-sm text-white font-bold focus:border-yellow-400 focus:outline-none"
+                  />
+                </div>
               </div>
 
-              {/* Amount (Optional) */}
-              <div>
-                <label className="block text-xs font-bold text-slate-300 mb-1">Monto Opcional (Bs.)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  placeholder="Dejar vacío para que el cliente digite el monto libremente"
-                  className="w-full bg-[#090f1d] border border-slate-700 rounded-xl p-3 text-sm text-white font-bold focus:border-yellow-400 focus:outline-none"
-                />
+              {/* Amount & Concept (Optional) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">Monto Opcional (Bs.)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    placeholder="Vacío = el cliente escribe el monto"
+                    className="w-full bg-[#090f1d] border border-slate-700 rounded-xl p-3 text-sm text-white font-bold focus:border-yellow-400 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-300 mb-1">Concepto / Referencia (Opcional)</label>
+                  <input
+                    type="text"
+                    maxLength={25}
+                    value={concept}
+                    onChange={(e) => setConcept(e.target.value)}
+                    placeholder="Ej. Compra en caja"
+                    className="w-full bg-[#090f1d] border border-slate-700 rounded-xl p-3 text-sm text-white font-bold focus:border-yellow-400 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* QR Format & Custom Bank Payload */}
+              <div className="p-4 rounded-2xl bg-[#090f1d]/80 border border-slate-800 space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-yellow-400 mb-1">
+                    Estándar Técnico del Código QR
+                  </label>
+                  <select
+                    value={payloadFormat}
+                    onChange={(e) => setPayloadFormat(e.target.value as PagoMovilPayloadFormat)}
+                    className="w-full bg-[#0f172a] border border-slate-700 rounded-xl p-2.5 text-xs text-white font-bold focus:border-yellow-400 focus:outline-none"
+                  >
+                    <option value="emvco_s7b">EMVCo QR S7B (TLV + Tag 53:928 + CRC-16 CCITT-FALSE)</option>
+                    <option value="suiche7b_json">JSON Estructurado (Fintech / Lectores Web)</option>
+                    <option value="delimited">Trama Delimitada (PAGOMOVIL|Banco|Tel|ID)</option>
+                    <option value="readable">Texto Plano Legible (Copiar/Pegar en App)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                    ¿Ya tienes el QR generado desde tu app bancaria? (Opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={customQrPayload}
+                    onChange={(e) => setCustomQrPayload(e.target.value)}
+                    placeholder="Pega aquí la cadena oficial de tu banco (BDV, Banesco, Mercantil) para usarla en el cartel..."
+                    className="w-full bg-[#0f172a] border border-slate-700 rounded-xl p-2.5 text-xs text-emerald-300 font-mono focus:border-yellow-400 focus:outline-none"
+                  />
+                  <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">
+                    Si lo dejas vacío, el QR se genera con el estándar abierto seleccionado. Para cobro directo interbancario garantizado, algunos bancos exigen generar el código cifrado oficial en su app móvil o portal de empresas y pegarlo aquí.
+                  </p>
+                </div>
               </div>
             </div>
           </div>

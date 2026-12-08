@@ -78,7 +78,7 @@ export async function crossPostToMedium(title: string, contentMarkdown: string, 
 
 export async function crossPostToHashnode(title: string, contentMarkdown: string, coverImage: string, canonicalUrl: string, token: string, publicationId: string) {
   contentMarkdown = cleanLockedContentForExternal(contentMarkdown, canonicalUrl);
-  // Using the new Hashnode GraphQL API (https://gql.hashnode.com/)
+  // Active Hashnode GraphQL API endpoint (gql.hashnode.com redirects 301 to announcements)
   const query = `
     mutation PublishPost($input: PublishPostInput!) {
       publishPost(input: $input) {
@@ -89,37 +89,41 @@ export async function crossPostToHashnode(title: string, contentMarkdown: string
     }
   `;
 
-  const variables = {
-    input: {
-      title: title,
-      contentMarkdown: contentMarkdown,
-      publicationId: publicationId,
-      settings: {
-        enableToc: true,
-        isOriginalArticle: false, // Since it's a cross-post
-      },
-      coverImageOptions: coverImage ? { coverImageURL: coverImage } : undefined,
-      originalArticleURL: canonicalUrl,
-    },
+  const input: Record<string, unknown> = {
+    title: title,
+    contentMarkdown: contentMarkdown,
+    publicationId: publicationId,
+    enableToc: true,
+    originalArticleURL: canonicalUrl,
   };
 
-  const res = await fetch("https://gql.hashnode.com/", {
+  if (coverImage) {
+    input.coverImage = coverImage;
+  }
+
+  const res = await fetch("https://gql-beta.hashnode.com", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: token,
+      Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ query, variables }),
+    body: JSON.stringify({ query, variables: { input } }),
   });
 
-  if (!res.ok) {
-    throw new Error(`Hashnode API Error: ${await res.text()}`);
+  const text = await res.text();
+  let data: any = null;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(`Hashnode API Error (HTTP ${res.status}): ${text.slice(0, 200)}`);
   }
 
-  const data = await res.json();
-  
-  if (data.errors && data.errors.length > 0) {
+  if (data?.errors && data.errors.length > 0) {
     throw new Error(`Hashnode API GraphQL Error: ${data.errors[0].message}`);
+  }
+
+  if (!res.ok || !data?.data?.publishPost?.post?.url) {
+    throw new Error(`Hashnode API Error (HTTP ${res.status}): Respuesta inesperada`);
   }
 
   return data.data.publishPost.post.url;

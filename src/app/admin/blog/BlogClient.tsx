@@ -109,6 +109,9 @@ export default function BlogClient() {
       });
       const json = await res.json();
       if (json.success) {
+        if (Array.isArray(json.crosspostErrors) && json.crosspostErrors.length > 0) {
+          alert(`Post guardado en alonsorios.dev, pero falló el crossposting:\n\n- ${json.crosspostErrors.join("\n- ")}`);
+        }
         setEditingPost(null);
         fetchPosts();
       } else {

@@ -30,32 +30,41 @@ async function handleCrossPosting(postBody: any, existingPost: any = null) {
   const { title, content, coverImage, slug, crosspostDevTo, crosspostMedium, crosspostHashnode, crosspostSteem } = postBody;
   
   // Solamente crosspostear si est marcado
-  if (!crosspostDevTo && !crosspostMedium && !crosspostHashnode && !crosspostSteem) return {};
+  if (!crosspostDevTo && !crosspostMedium && !crosspostHashnode && !crosspostSteem) {
+    return { updates: {}, errors: [] as string[] };
+  }
 
   const canonicalUrl = `https://alonsorios.dev/blog/${slug}`;
   const updates: any = {};
+  const errors: string[] = [];
 
   if (crosspostDevTo && (!existingPost || !existingPost.devtoUrl)) {
     try {
       const devtoToken = process.env.DEVTO_TOKEN;
-      if (devtoToken) {
+      if (!devtoToken) {
+        errors.push("Dev.to: falta variable DEVTO_TOKEN en Vercel.");
+      } else {
         const url = await crossPostToDevTo(title, content, coverImage, canonicalUrl, devtoToken);
         updates.devtoUrl = url;
       }
     } catch (err: any) {
       console.error("DevTo Crosspost error:", err.message);
+      errors.push(`Dev.to: ${err.message}`);
     }
   }
 
   if (crosspostMedium && (!existingPost || !existingPost.mediumUrl)) {
     try {
       const mediumToken = process.env.MEDIUM_TOKEN;
-      if (mediumToken) {
+      if (!mediumToken) {
+        errors.push("Medium: falta variable MEDIUM_TOKEN en Vercel.");
+      } else {
         const url = await crossPostToMedium(title, content, canonicalUrl, mediumToken);
         updates.mediumUrl = url;
       }
     } catch (err: any) {
       console.error("Medium Crosspost error:", err.message);
+      errors.push(`Medium: ${err.message}`);
     }
   }
 
@@ -63,12 +72,15 @@ async function handleCrossPosting(postBody: any, existingPost: any = null) {
     try {
       const hashnodeToken = process.env.HASHNODE_TOKEN;
       const hashnodePubId = process.env.HASHNODE_PUBLICATION_ID;
-      if (hashnodeToken && hashnodePubId) {
+      if (!hashnodeToken || !hashnodePubId) {
+        errors.push("Hashnode: falta HASHNODE_TOKEN o HASHNODE_PUBLICATION_ID en Vercel.");
+      } else {
         const url = await crossPostToHashnode(title, content, coverImage, canonicalUrl, hashnodeToken, hashnodePubId);
         updates.hashnodeUrl = url;
       }
     } catch (err: any) {
       console.error("Hashnode Crosspost error:", err.message);
+      errors.push(`Hashnode: ${err.message}`);
     }
   }
 
@@ -76,16 +88,19 @@ async function handleCrossPosting(postBody: any, existingPost: any = null) {
     try {
       const steemToken = process.env.STEEM_TOKEN;
       const steemUser = process.env.STEEM_USERNAME;
-      if (steemToken && steemUser) {
+      if (!steemToken || !steemUser) {
+        errors.push("Steem: falta STEEM_TOKEN o STEEM_USERNAME en Vercel.");
+      } else {
         const url = await crossPostToSteem(title, content, canonicalUrl, steemUser, steemToken);
         updates.steemUrl = url;
       }
     } catch (err: any) {
       console.error("Steem Crosspost error:", err.message);
+      errors.push(`Steem: ${err.message}`);
     }
   }
 
-  return updates;
+  return { updates, errors };
 }
 
 export async function POST(request: Request) {
@@ -102,11 +117,11 @@ export async function POST(request: Request) {
       await BlogPost.updateMany({}, { $set: { featured: false } });
     }
 
-    const crossPostUrls = await handleCrossPosting(body);
+    const { updates: crossPostUrls, errors: crosspostErrors } = await handleCrossPosting(body);
     const postData = { ...body, ...crossPostUrls };
 
     const newPost = await BlogPost.create(postData);
-    return NextResponse.json({ success: true, data: newPost });
+    return NextResponse.json({ success: true, data: newPost, crosspostErrors });
   } catch (error: any) {
     console.error("Blog API POST Error:", error);
     return NextResponse.json({ error: error.message || "Failed to create post" }, { status: 500 });
@@ -135,11 +150,11 @@ export async function PUT(request: Request) {
       await BlogPost.updateMany({ _id: { $ne: _id } }, { $set: { featured: false } });
     }
 
-    const crossPostUrls = await handleCrossPosting(body, existingPost);
+    const { updates: crossPostUrls, errors: crosspostErrors } = await handleCrossPosting(body, existingPost);
     const finalUpdateData = { ...updateData, ...crossPostUrls };
     
     const updatedPost = await BlogPost.findByIdAndUpdate(_id, finalUpdateData, { new: true });
-    return NextResponse.json({ success: true, data: updatedPost });
+    return NextResponse.json({ success: true, data: updatedPost, crosspostErrors });
   } catch (error: any) {
     console.error("Blog API PUT Error:", error);
     return NextResponse.json({ error: error.message || "Failed to update post" }, { status: 500 });

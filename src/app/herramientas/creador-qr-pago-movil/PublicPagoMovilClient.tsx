@@ -28,6 +28,7 @@ import {
   formatVenezuelanPhone,
   formatVenezuelanDoc,
 } from "@/lib/venezuelaBanks";
+import { encodeSuiche7bAppQr } from "@/lib/suiche7bCrypto";
 import { PagoMovilPhoneField } from "@/components/PagoMovilPhoneField";
 import { generateQRSvg, renderQRToCanvas } from "@/lib/qrcode";
 
@@ -43,8 +44,9 @@ export default function PublicPagoMovilClient() {
   const [city, setCity] = useState("Caracas");
   const [amount, setAmount] = useState("");
   const [concept, setConcept] = useState("");
-  const [payloadFormat, setPayloadFormat] = useState<PagoMovilPayloadFormat>("emvco_s7b");
+  const [payloadFormat, setPayloadFormat] = useState<PagoMovilPayloadFormat>("suiche7b_app");
   const [customQrPayload, setCustomQrPayload] = useState("");
+  const [qrPayload, setQrPayload] = useState("");
 
   // Logo & Official Bank QR upload
   const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
@@ -70,22 +72,43 @@ export default function PublicPagoMovilClient() {
 
   const fullPhone = phone;
 
-  // Current Pago Movil Payload string
-  const qrPayload = useMemo(() => {
-    if (customQrPayload.trim()) {
-      return customQrPayload.trim();
-    }
-    const data: PagoMovilData = {
-      bankCode,
-      phone: fullPhone,
-      docType,
-      docNumber,
-      beneficiaryName,
-      city,
-      amount: amount.trim() || undefined,
-      concept: concept.trim() || undefined,
+  // Current Pago Movil Payload string (async for Web Crypto Suiche 7B AES-256-CBC)
+  useEffect(() => {
+    let cancelled = false;
+    const computePayload = async () => {
+      if (customQrPayload.trim()) {
+        if (!cancelled) setQrPayload(customQrPayload.trim());
+        return;
+      }
+      const data: PagoMovilData = {
+        bankCode,
+        phone: fullPhone,
+        docType,
+        docNumber,
+        beneficiaryName,
+        city,
+        amount: amount.trim() || undefined,
+        concept: concept.trim() || undefined,
+      };
+      if (payloadFormat === "suiche7b_app") {
+        try {
+          const encrypted = await encodeSuiche7bAppQr(data);
+          if (encrypted) {
+            if (!cancelled) setQrPayload(encrypted);
+            return;
+          }
+        } catch {
+          // Fallback a EMVCo si Web Crypto no está disponible
+        }
+      }
+      if (!cancelled) {
+        setQrPayload(generatePagoMovilPayload(data, payloadFormat === "suiche7b_app" ? "emvco_s7b" : payloadFormat));
+      }
     };
-    return generatePagoMovilPayload(data, payloadFormat);
+    computePayload();
+    return () => {
+      cancelled = true;
+    };
   }, [bankCode, fullPhone, docType, docNumber, beneficiaryName, city, amount, concept, payloadFormat, customQrPayload]);
 
   // Generate SVG QR Code
@@ -564,6 +587,7 @@ export default function PublicPagoMovilClient() {
                     onChange={(e) => setPayloadFormat(e.target.value as PagoMovilPayloadFormat)}
                     className="w-full bg-[#0f172a] border border-slate-700 rounded-xl p-2.5 text-xs text-white font-bold focus:border-yellow-400 focus:outline-none"
                   >
+                    <option value="suiche7b_app">Suiche 7B Bancario (Mercantil / BDV / Banesco / BNC - Recomendado)</option>
                     <option value="emvco_s7b">EMVCo QR S7B (TLV + Tag 53:928 + CRC-16 CCITT-FALSE)</option>
                     <option value="suiche7b_json">JSON Estructurado (Fintech / Lectores Web)</option>
                     <option value="delimited">Trama Delimitada (PAGOMOVIL|Banco|Tel|ID)</option>

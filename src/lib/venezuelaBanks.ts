@@ -32,7 +32,7 @@ export const VENEZUELA_BANKS: VenezuelaBank[] = [
 
 export const VENEZUELA_PHONE_PREFIXES = ["0412", "0422", "0414", "0424", "0416", "0426"] as const;
 
-export type PagoMovilPayloadFormat = "emvco_s7b" | "suiche7b_json" | "delimited" | "readable";
+export type PagoMovilPayloadFormat = "suiche7b_app" | "emvco_s7b" | "suiche7b_json" | "delimited" | "readable";
 
 export interface PagoMovilData {
   bankCode: string;

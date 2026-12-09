@@ -118,7 +118,7 @@ export default function PublicPagoMovilClient() {
         ecl: "M",
         fgColor: "#000000",
         bgColor: "#ffffff",
-        margin: 1,
+        margin: 3,
         size: 300,
       });
     } catch {
@@ -133,7 +133,7 @@ export default function PublicPagoMovilClient() {
         ecl: "M",
         fgColor: "#000000",
         bgColor: "#ffffff",
-        margin: 1,
+        margin: 3,
         size: 1024,
       });
     }
@@ -573,68 +573,6 @@ export default function PublicPagoMovilClient() {
                     placeholder="Ej. Compra en caja"
                     className="w-full bg-[#090f1d] border border-slate-700 rounded-xl p-3 text-sm text-white font-bold focus:border-yellow-400 focus:outline-none"
                   />
-                </div>
-              </div>
-
-              {/* QR Format & Custom Bank Payload */}
-              <div className="p-4 rounded-2xl bg-[#090f1d]/80 border border-slate-800 space-y-3">
-                <div>
-                  <label className="block text-xs font-bold text-yellow-400 mb-1">
-                    Estándar Técnico del Código QR
-                  </label>
-                  <select
-                    value={payloadFormat}
-                    onChange={(e) => setPayloadFormat(e.target.value as PagoMovilPayloadFormat)}
-                    className="w-full bg-[#0f172a] border border-slate-700 rounded-xl p-2.5 text-xs text-white font-bold focus:border-yellow-400 focus:outline-none"
-                  >
-                    <option value="suiche7b_app">Suiche 7B Bancario (Mercantil / BDV / Banesco / BNC - Recomendado)</option>
-                    <option value="emvco_s7b">EMVCo QR S7B (TLV + Tag 53:928 + CRC-16 CCITT-FALSE)</option>
-                    <option value="suiche7b_json">JSON Estructurado (Fintech / Lectores Web)</option>
-                    <option value="delimited">Trama Delimitada (PAGOMOVIL|Banco|Tel|ID)</option>
-                    <option value="readable">Texto Plano Legible (Copiar/Pegar en App)</option>
-                  </select>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="block text-[11px] font-bold text-slate-300">
-                    ¿Ya tienes el QR de tu banco (Mercantil Tpago, BDV, Banesco)? Súbelo o pega su texto:
-                  </label>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="cursor-pointer bg-[#0f172a] hover:bg-slate-800 border border-emerald-500/40 px-3 py-2 rounded-xl flex items-center gap-2 text-xs font-bold text-emerald-300 transition">
-                      <Upload className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>{officialQrImageDataUrl ? "Cambiar Imagen QR del Banco" : "Subir Captura/Imagen QR del Banco"}</span>
-                      <input type="file" accept="image/*" className="hidden" onChange={handleOfficialQrUpload} />
-                    </label>
-                    {(officialQrImageDataUrl || customQrPayload) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOfficialQrImageDataUrl(null);
-                          setCustomQrPayload("");
-                          setOfficialQrNotice("");
-                        }}
-                        className="text-xs text-rose-400 hover:text-rose-300 font-bold cursor-pointer"
-                      >
-                        Quitar QR del banco
-                      </button>
-                    )}
-                  </div>
-                  {officialQrNotice && (
-                    <p className="text-[11px] font-mono text-emerald-400">{officialQrNotice}</p>
-                  )}
-                  <input
-                    type="text"
-                    value={customQrPayload}
-                    onChange={(e) => {
-                      setCustomQrPayload(e.target.value);
-                      if (e.target.value.trim()) setOfficialQrImageDataUrl(null);
-                    }}
-                    placeholder="O pega aquí la cadena oficial de tu banco si la tienes en texto..."
-                    className="w-full bg-[#0f172a] border border-slate-700 rounded-xl p-2.5 text-xs text-emerald-300 font-mono focus:border-yellow-400 focus:outline-none"
-                  />
-                  <p className="text-[10px] text-slate-400 leading-relaxed">
-                    Importante: apps como Mercantil Tpago o BDVApp solo escanean QR cifrados/firmados emitidos por el propio banco o comercios afiliados a Suiche 7B. Si quieres escaneo bancario 100% directo en caja, genera tu QR dentro de tu app bancaria y súbelo arriba para armar tu cartel profesional.
-                  </p>
                 </div>
               </div>
             </div>

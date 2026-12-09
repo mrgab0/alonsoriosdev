@@ -134,18 +134,36 @@ export default function PublicPagoMovilClient() {
     const reader = new FileReader();
     reader.onload = async (event) => {
       const dataUrl = event.target?.result as string;
-      // Intentar decodificar el QR bancario con BarcodeDetector nativo (Chrome/Android/Edge)
+      const img = new Image();
+      img.src = dataUrl;
+      let isTallScreenshot = false;
+
       try {
+        await new Promise<void>((resolve, reject) => {
+          img.onload = () => resolve();
+          img.onerror = () => reject(new Error("Image load failed"));
+        });
+        isTallScreenshot = img.naturalHeight > img.naturalWidth * 1.3;
+
         if (typeof window !== "undefined" && "BarcodeDetector" in window) {
-          const img = new Image();
-          img.src = dataUrl;
-          await new Promise<void>((resolve, reject) => {
-            img.onload = () => resolve();
-            img.onerror = () => reject(new Error("Image load failed"));
-          });
           const Detector = (window as any).BarcodeDetector;
           const detector = new Detector({ formats: ["qr_code"] });
-          const barcodes = await detector.detect(img);
+          let barcodes = await detector.detect(img);
+
+          // Si es captura de pantalla completa y no detectó, intentar recorte central
+          if ((!barcodes || barcodes.length === 0) && isTallScreenshot) {
+            const cropCanvas = document.createElement("canvas");
+            const size = Math.min(img.naturalWidth, img.naturalHeight);
+            cropCanvas.width = size;
+            cropCanvas.height = size;
+            const cctx = cropCanvas.getContext("2d");
+            if (cctx) {
+              const sy = Math.max(0, Math.floor((img.naturalHeight - size) * 0.45));
+              cctx.drawImage(img, 0, sy, size, size, 0, 0, size, size);
+              barcodes = await detector.detect(cropCanvas);
+            }
+          }
+
           if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
             setCustomQrPayload(barcodes[0].rawValue);
             setOfficialQrImageDataUrl(null);
@@ -159,7 +177,11 @@ export default function PublicPagoMovilClient() {
 
       setCustomQrPayload("");
       setOfficialQrImageDataUrl(dataUrl);
-      setOfficialQrNotice("✓ Imagen QR oficial cargada en el cartel (recórtala cuadrada si es captura completa).");
+      setOfficialQrNotice(
+        isTallScreenshot
+          ? "⚠️ Captura completa detectada: recorta solo el cuadro del QR antes de subirlo para que sea escaneable."
+          : "✓ Imagen QR oficial cargada en el cartel."
+      );
     };
     reader.readAsDataURL(file);
     e.target.value = "";

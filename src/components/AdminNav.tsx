@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -8,6 +8,7 @@ import {
   Palette,
   BarChart3,
   Mail,
+  Inbox,
   MessageSquare,
   Send,
   ArrowLeft,
@@ -22,6 +23,23 @@ export default function AdminNav({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { textSize, setTextSize, isHighContrast, toggleHighContrast } = useAccessibility();
+  const [unreadEmails, setUnreadEmails] = useState(0);
+
+  useEffect(() => {
+    if (pathname === "/admin/login") return;
+    let active = true;
+    fetch("/api/admin/correos/stats")
+      .then((res) => res.json())
+      .then((json) => {
+        if (active && typeof json.unreadInbox === "number") {
+          setUnreadEmails(json.unreadInbox);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [pathname]);
 
   if (pathname === "/admin/login") {
     return <>{children}</>;
@@ -102,8 +120,8 @@ export default function AdminNav({ children }: { children: React.ReactNode }) {
         </div>
 
         {/* Admin Navigation Tabs & Actions */}
-        <div className="flex items-center gap-4">
-          <nav className="hidden md:flex items-center gap-3 text-sm font-bold">
+        <div className="flex items-center gap-4 w-full lg:w-auto">
+          <nav className="flex items-center gap-2 sm:gap-3 text-sm font-bold overflow-x-auto pb-1 flex-1 whitespace-nowrap">
             <Link
               href="/admin"
               className={`px-3.5 py-2 rounded-xl flex items-center gap-2 border border-[#1e2a42] transition ${
@@ -150,7 +168,7 @@ export default function AdminNav({ children }: { children: React.ReactNode }) {
             </Link>
             <Link
               href="/admin/campaigns"
-              className={`px-3.5 py-2 rounded-xl flex items-center gap-2 border border-[#1e2a42] transition ${
+              className={`px-3.5 py-2 rounded-xl flex items-center gap-2 border border-[#1e2a42] transition shrink-0 ${
                 pathname === "/admin/campaigns"
                   ? "bg-rose-400/10 text-rose-400 border-rose-400/30"
                   : "bg-[#121b2d] hover:bg-[#1e2a42] text-white font-bold"
@@ -158,6 +176,22 @@ export default function AdminNav({ children }: { children: React.ReactNode }) {
             >
               <Send className="w-4 h-4 text-rose-400" />
               <span>Email Marketing</span>
+            </Link>
+            <Link
+              href="/admin/correos"
+              className={`px-3.5 py-2 rounded-xl flex items-center gap-2 border border-[#1e2a42] transition shrink-0 ${
+                pathname === "/admin/correos"
+                  ? "bg-cyan-400/10 text-cyan-300 border-cyan-400/30"
+                  : "bg-[#121b2d] hover:bg-[#1e2a42] text-white font-bold"
+              }`}
+            >
+              <Inbox className="w-4 h-4 text-cyan-400" />
+              <span>Correos</span>
+              {unreadEmails > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-[#070d19] leading-none">
+                  {unreadEmails > 99 ? "99+" : unreadEmails}
+                </span>
+              )}
             </Link>
             <Link
               href="/admin/chat"

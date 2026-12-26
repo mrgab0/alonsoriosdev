@@ -1,5 +1,15 @@
 import mongoose, { Schema, Document, models } from "mongoose";
 
+export interface ICorporateAccount {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  color: string;
+  isDefault: boolean;
+  signature?: string;
+}
+
 export interface ISiteConfig extends Document {
   key: string;
   theme: {
@@ -54,6 +64,11 @@ export interface ISiteConfig extends Document {
       telegramWebhookUrl?: string;
       discordWebhookUrl?: string;
       resendApiKey?: string;
+      corporateSenderName?: string;
+      corporateSenderEmail?: string;
+      corporateReplyToEmail?: string;
+      adminNotifyEmails?: string[];
+      corporateAccounts?: ICorporateAccount[];
     };
     developerStatus?: {
       isManualOverride: boolean;
@@ -135,6 +150,21 @@ const SiteConfigSchema: Schema = new Schema({
       telegramWebhookUrl: { type: String, default: "" },
       discordWebhookUrl: { type: String, default: "" },
       resendApiKey: { type: String, default: "" },
+      corporateSenderName: { type: String, default: "Alonso Ríos" },
+      corporateSenderEmail: { type: String, default: "contact@alonsorios.dev" },
+      corporateReplyToEmail: { type: String, default: "contact@alonsorios.dev" },
+      adminNotifyEmails: [{ type: String }],
+      corporateAccounts: [
+        {
+          id: { type: String, required: true },
+          email: { type: String, required: true },
+          name: { type: String, required: true },
+          role: { type: String, default: "General" },
+          color: { type: String, default: "#fbbf24" },
+          isDefault: { type: Boolean, default: false },
+          signature: { type: String, default: "" },
+        },
+      ],
     },
     developerStatus: {
       isManualOverride: { type: Boolean, default: false },
